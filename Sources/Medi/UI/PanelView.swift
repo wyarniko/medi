@@ -1,0 +1,426 @@
+import AppKit
+import MediCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+private enum PanelTab: String, CaseIterable, Identifiable {
+    case controls = "Controls"
+    case settings = "Settings"
+
+    var id: String { rawValue }
+}
+
+struct PanelView: View {
+    @ObservedObject var state: AppState
+    @ObservedObject var settings: SettingsStore
+    @State private var tab: PanelTab = .controls
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+
+            if !state.multitouchAvailable {
+                Banner(symbol: "exclamationmark.triangle.fill", tint: .orange,
+                       text: "The multitouch driver could not be loaded.")
+            } else if !state.accessibilityTrusted {
+                Banner(symbol: "lock.shield.fill", tint: .orange,
+                       text: "Allow Accessibility so Medi can change volume and brightness.",
+                       actionTitle: "Open Settings", action: Permissions.openAccessibilitySettings)
+            }
+
+            Picker("", selection: $tab) {
+                ForEach(PanelTab.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            switch tab {
+            case .controls: ControlsTab(state: state, settings: settings)
+            case .settings: SettingsTab(state: state, settings: settings)
+            }
+
+            Divider()
+            footer
+        }
+        .padding(16)
+        .frame(width: 360)
+        .onAppear { state.panelDidAppear() }
+        .onDisappear { state.panelDidDisappear() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.accentColor, Color.accentColor.opacity(0.7)],
+                                         startPoint: .top, endPoint: .bottom))
+                Image(nsImage: MenuBarIcon.image)
+                    .renderingMode(.template)
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 30, height: 30)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Medi").font(.system(size: 15, weight: .semibold))
+                Text(statusText).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Toggle("", isOn: $settings.enabled)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .help(settings.enabled ? "Pause edge gestures" : "Resume edge gestures")
+        }
+    }
+
+    private var statusText: String {
+        if !settings.enabled { return "Paused" }
+        switch state.trackpads.count {
+        case 0: return "No trackpad found"
+        case 1: return "Listening on \(state.trackpads[0].name)"
+        default: return "Listening on \(state.trackpads.count) trackpads"
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("Medi 1.0")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+            Spacer()
+            Button("Quit Medi") { NSApp.terminate(nil) }
+                .buttonStyle(.borderless)
+                .keyboardShortcut("q")
+        }
+    }
+}
+
+// MARK: - Controls
+
+private struct ControlsTab: View {
+    @ObservedObject var state: AppState
+    @ObservedObject var settings: SettingsStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            TrackpadDiagram(state: state, settings: settings)
+                .frame(height: 176)
+
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle("Corners", detail: "double-tap")
+                Grid(horizontalSpacing: 10, verticalSpacing: 8) {
+                    GridRow {
+                        CornerPicker(corner: .topLeft, settings: settings)
+                        CornerPicker(corner: .topRight, settings: settings)
+                    }
+                    GridRow {
+                        CornerPicker(corner: .bottomLeft, settings: settings)
+                        CornerPicker(corner: .bottomRight, settings: settings)
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle("Edges")
+                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                    GridRow {
+                        FeatureTile(title: "Volume", symbol: "speaker.wave.2.fill", isOn: $settings.volumeEnabled)
+                        FeatureTile(title: "Brightness", symbol: "sun.max.fill", isOn: $settings.brightnessEnabled)
+                    }
+                    GridRow {
+                        FeatureTile(title: "Key Light", symbol: "light.max", isOn: $settings.keyLightEnabled)
+                        FeatureTile(title: "Skip Tracks", symbol: "forward.fill", isOn: $settings.mediaStripEnabled)
+                    }
+                }
+                SettingRow(title: "Double-tap bottom to play/pause") {
+                    Toggle("", isOn: $settings.bottomDoubleTap).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle("Feel")
+                SettingRow(title: "Haptics") {
+                    Picker("", selection: $settings.hapticLevel) {
+                        ForEach(HapticLevel.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 210)
+                }
+                SettingRow(title: "Speed") {
+                    HStack(spacing: 6) {
+                        Image(systemName: "tortoise.fill").font(.caption).foregroundStyle(.secondary)
+                        Slider(value: $settings.sensitivity, in: 0...1)
+                        Image(systemName: "hare.fill").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(width: 210)
+                }
+                SettingRow(title: "Edge width") {
+                    HStack(spacing: 6) {
+                        Slider(value: $settings.edgeWidthMM, in: 3...12, step: 0.5)
+                        Text(String(format: "%.1f mm", settings.edgeWidthMM))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                    .frame(width: 210)
+                }
+            }
+        }
+    }
+}
+
+private struct CornerPicker: View {
+    let corner: Corner
+    @ObservedObject var settings: SettingsStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(corner.title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Menu {
+                ForEach(CornerAction.allCases) { action in
+                    if action.startsGroup { Divider() }
+                    Button {
+                        choose(action)
+                    } label: {
+                        Label(action.title, systemImage: action.symbol)
+                    }
+                }
+            } label: {
+                Label(currentTitle, systemImage: settings.action(for: corner).symbol)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var currentTitle: String {
+        let action = settings.action(for: corner)
+        if action == .openApp, let path = settings.cornerApps[corner] {
+            return FileManager.default.displayName(atPath: path).replacingOccurrences(of: ".app", with: "")
+        }
+        return action.title
+    }
+
+    private func choose(_ action: CornerAction) {
+        guard action == .openApp else {
+            settings.cornerActions[corner] = action
+            return
+        }
+        DispatchQueue.main.async {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.application]
+            panel.directoryURL = URL(fileURLWithPath: "/Applications")
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = false
+            panel.prompt = "Choose"
+            panel.message = "Pick the app to open with a double-tap on the \(corner.title.lowercased()) corner."
+            NSApp.activate(ignoringOtherApps: true)
+            if panel.runModal() == .OK, let url = panel.url {
+                settings.cornerApps[corner] = url.path
+                settings.cornerActions[corner] = .openApp
+            }
+        }
+    }
+}
+
+// MARK: - Settings
+
+private struct SettingsTab: View {
+    @ObservedObject var state: AppState
+    @ObservedObject var settings: SettingsStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SettingRow(title: "Swap sides", subtitle: "Brightness on the right, volume on the left") {
+                switchToggle($settings.swapSides)
+            }
+            SettingRow(title: "Active area", subtitle: "Part of a side edge, from the bottom") {
+                Picker("", selection: $settings.activeArea) {
+                    ForEach(ActiveArea.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 150)
+            }
+            SettingRow(title: "Require key", subtitle: "Slide only while it is held") {
+                Picker("", selection: $settings.requiredKey) {
+                    ForEach(RequiredKey.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 150)
+            }
+            SettingRow(title: "Hold pointer", subtitle: "The cursor waits while you slide") {
+                switchToggle($settings.holdPointer)
+            }
+            SettingRow(title: "Precise sliding", subtitle: "Quarter steps, as if ⇧⌥ were held") {
+                switchToggle($settings.preciseSliding)
+            }
+            SettingRow(title: "Ignore corner clicks", subtitle: "Tapping an active corner won't click") {
+                switchToggle($settings.ignoreCornerClicks)
+            }
+            SettingRow(title: "Appearance") {
+                Picker("", selection: $settings.appearance) {
+                    ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 150)
+            }
+            SettingRow(title: "Open at login") {
+                switchToggle(Binding(get: { state.openAtLogin }, set: { state.setOpenAtLogin($0) }))
+            }
+            if let error = state.loginItemError {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+
+            Divider()
+
+            SettingRow(title: state.accessibilityTrusted ? "Accessibility allowed" : "Accessibility needed",
+                       subtitle: "Used to post volume and brightness keys") {
+                if state.accessibilityTrusted {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                } else {
+                    Button("Open Settings", action: Permissions.openAccessibilitySettings).controlSize(.small)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    SectionTitle("Trackpads")
+                    Spacer()
+                    Button("Rescan") { state.rescanDevices() }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                }
+                if state.trackpads.isEmpty {
+                    Text("No trackpad found. Connect a Magic Trackpad and it will appear here.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(state.trackpads) { trackpad in
+                    HStack(spacing: 8) {
+                        Image(systemName: trackpad.isBuiltIn ? "laptopcomputer" : "rectangle.and.hand.point.up.left")
+                            .frame(width: 18)
+                            .foregroundStyle(.secondary)
+                        Text(trackpad.name).font(.callout)
+                        Spacer()
+                        Text(trackpad.sizeDescription)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Circle().fill(Color.green).frame(width: 6, height: 6)
+                    }
+                }
+            }
+        }
+    }
+
+    private func switchToggle(_ binding: Binding<Bool>) -> some View {
+        Toggle("", isOn: binding)
+            .toggleStyle(.switch)
+            .labelsHidden()
+            .controlSize(.small)
+    }
+}
+
+// MARK: - Building blocks
+
+private struct SectionTitle: View {
+    let title: String
+    let detail: String?
+
+    init(_ title: String, detail: String? = nil) {
+        self.title = title
+        self.detail = detail
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title.uppercased())
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(.secondary)
+            if let detail {
+                Text(detail).font(.caption2).foregroundStyle(.tertiary)
+            }
+        }
+    }
+}
+
+private struct SettingRow<Content: View>: View {
+    let title: String
+    var subtitle: String?
+    @ViewBuilder var content: Content
+
+    init(title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.subtitle = subtitle
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 12.5, weight: .medium))
+                if let subtitle {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 8)
+            content
+        }
+    }
+}
+
+private struct FeatureTile: View {
+    let title: String
+    let symbol: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 18)
+                Text(title).font(.system(size: 12, weight: .medium))
+                Spacer(minLength: 0)
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isOn ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.05))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct Banner: View {
+    let symbol: String
+    let tint: Color
+    let text: String
+    var actionTitle: String?
+    var action: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: symbol).foregroundStyle(tint)
+            Text(text).font(.caption).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action).controlSize(.small)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.opacity(0.12)))
+    }
+}
