@@ -28,7 +28,7 @@ Other features:
 There are no prebuilt releases yet, so build from source:
 
 ```bash
-git clone <this repository>
+git clone https://github.com/wyarniko/medi.git
 cd medi
 make test          # run the gesture engine tests
 make cert          # optional, once, from Terminal.app: stable signing identity (see below)
