@@ -9,7 +9,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 let W = 720.0, H = 450.0, FPS = 15.0, renderScale = 4.0 / 3.0
-let sceneLen = 2.8, sceneCount = 5
+let sceneLen = 2.8, sceneCount = 6
 var currentTime = 0.0
 
 // MARK: - Timing helpers
@@ -60,6 +60,8 @@ struct State {
     var ripples: [(CGPoint, Double)] = []
     var level: Double?   // the slider being moved, for haptic ticks
     var active = -1      // 0 volume, 1 brightness, 2 keyboard light
+    var seekTime: Double?  // Seek mode: playback position, in seconds
+    var seekForward = true
 }
 
 func state(at t: Double) -> State {
@@ -99,7 +101,15 @@ func state(at t: Double) -> State {
         s.forwardHighlight = seg(u, 0.9, 1.05) * (1 - seg(u, 2.0, 2.5))
         s.icon = "forward.fill"; s.title = "Next track"
         s.labelAlpha = seg(u, 0.95, 1.15) * (1 - seg(u, 2.4, 2.75))
-        s.caption = "Bottom edge: swipe for the next or previous track"
+        s.caption = "Bottom edge, Tracks mode: swipe for the next or previous track"
+    case 4:
+        // Slow slide: a few seconds. Quick flick back: minutes.
+        s.finger = CGPoint(x: path(u, [(0.3, 300), (1.2, 420), (1.5, 420), (1.95, 330)]), y: pad.maxY - edge / 2)
+        s.fingerAlpha = fingerIn
+        s.zone = CGRect(x: pad.minX, y: pad.maxY - edge, width: pad.width, height: edge)
+        s.seekTime = path(u, [(0.3, 222), (1.2, 252), (1.5, 252), (1.95, 132)])
+        s.seekForward = u < 1.35
+        s.caption = "Bottom edge, Seek mode: slide to scrub a video, flick to jump far"
     default:
         let corner = CGPoint(x: pad.minX + 16, y: pad.minY + 16)
         let taps = [0.6, 0.85]
@@ -120,6 +130,12 @@ func state(at t: Double) -> State {
 }
 
 // MARK: - Drawing
+
+let videoLength = 605.0
+func clock(_ seconds: Double) -> String {
+    let s = Int(seconds.rounded())
+    return String(format: "%d:%02d", s / 60, s % 60)
+}
 
 let bg = NSColor(srgbRed: 0.075, green: 0.075, blue: 0.082, alpha: 1)
 let padFill = NSColor(srgbRed: 0.12, green: 0.12, blue: 0.13, alpha: 1)
@@ -203,7 +219,17 @@ func draw(_ s: State) {
         text("Slide an edge", mid, 15, .regular, NSColor(white: 0.45, alpha: 1 - s.labelAlpha))
     }
     if s.labelAlpha > 0.01 {
-        if let icon = s.icon {
+        if let t = s.seekTime {
+            let a = s.labelAlpha
+            symbol(s.seekForward ? "goforward" : "gobackward", CGPoint(x: mid.x, y: mid.y - 34), 26,
+                   NSColor.white.withAlphaComponent(a))
+            text("\(clock(t)) / \(clock(videoLength))", CGPoint(x: mid.x, y: mid.y + 4), 26, .bold,
+                 NSColor.white.withAlphaComponent(a), mono: true)
+            let bar = CGRect(x: mid.x - 100, y: mid.y + 32, width: 200, height: 6)
+            fill(bar, 3, track.withAlphaComponent(a))
+            fill(CGRect(x: bar.minX, y: bar.minY, width: bar.width * t / videoLength, height: bar.height), 3,
+                 accent.withAlphaComponent(a))
+        } else if let icon = s.icon {
             symbol(icon, CGPoint(x: mid.x, y: mid.y - 16), 30, NSColor.white.withAlphaComponent(s.labelAlpha))
             text(s.title, CGPoint(x: mid.x, y: mid.y + 22), 18, .semibold, NSColor.white.withAlphaComponent(s.labelAlpha))
         } else {
