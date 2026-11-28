@@ -1,6 +1,6 @@
 # Medi
 
-Menu bar app for macOS 13+ that turns the edges of the trackpad into controls.
+A macOS menu bar app that turns the edges of your trackpad into controls.
 It works on the built-in trackpad and on Magic Trackpads, including ones connected later.
 
 | Where | Gesture | Does |
@@ -12,46 +12,62 @@ It works on the built-in trackpad and on Magic Trackpads, including ones connect
 | Corners | double-tap | Assignable: Mission Control, Mute, Lock Screen, Open App… |
 
 Other features:
-- Haptic tick per step, on the trackpad you touch.
-- ⇧⌥ while sliding (or *Precise sliding*) for quarter steps.
+- A haptic tick per step, on the trackpad you touch.
+- Hold ⇧⌥ while sliding (or turn on *Precise sliding*) for quarter steps.
 - The pointer stays put while you slide.
 - Active area, Swap sides, Require fn/⌥, light/dark appearance, Open at login.
 
-## Build
+## Requirements
 
-`swift` on this Mac's PATH is python-swiftclient, so always go through `xcrun`:
+- macOS 13 Ventura or later.
+- Xcode or the Xcode Command Line Tools (Swift 5.9+).
+- DDC/CI brightness for third-party monitors needs an Apple silicon Mac.
+
+## Build and install
+
+There are no prebuilt releases yet, so build from source:
 
 ```bash
-make test          # gesture engine tests
-make cert          # once, from Terminal.app: stable signing identity (see below)
-make               # build, sign, copy to ~/Applications, launch (`make help` lists the rest)
+git clone <this repository>
+cd medi
+make test          # run the gesture engine tests
+make cert          # optional, once, from Terminal.app: stable signing identity (see below)
+make               # build, sign, copy to ~/Applications and launch
 ```
+
+`make help` lists the other tasks. The scripts call `xcrun swift`, so they use the Xcode toolchain even if another `swift` is on your `PATH`.
 
 On first launch, allow Medi in **System Settings › Privacy & Security › Accessibility**.
 macOS only lets apps post volume and brightness keys, and hold the pointer, with this permission.
+If the permission gets stuck after a rebuild, run `make permissions` and enable Medi again.
 
-Why the certificate: macOS ties the Accessibility permission to the code signature.
-- An ad-hoc signed build gets a new identity on every rebuild, so the permission has to be granted again each time.
-- `make-signing-cert.sh` creates a self-signed "Medi Local Signing" identity in the login keychain, so the permission survives rebuilds.
-- The first signing asks for the keychain password; choose *Always Allow*.
+### Why the signing certificate
+
+macOS ties the Accessibility permission to the code signature.
+- An ad-hoc signed build gets a new identity on every rebuild, so you have to grant the permission again each time.
+- `make cert` (`scripts/make-signing-cert.sh`) creates a self-signed "Medi Local Signing" identity in your login keychain, so the permission survives rebuilds. The certificate never leaves your Mac.
+- The first signing asks for your keychain password; choose *Always Allow*.
 - To remove it later: Keychain Access › login › My Certificates.
 
-## Layout
+Without the certificate the build is ad-hoc signed and still works.
+
+## How it works
 
 ```
-Sources/CMultitouch   C shim: loads private MultitouchSupport.framework via dlopen
-Sources/MediCore      EdgeGestureEngine — pure gesture state machine (tested)
+Sources/CMultitouch   C shim: loads the private MultitouchSupport.framework via dlopen
+Sources/MediCore      EdgeGestureEngine — pure gesture state machine (unit tested)
 Sources/Medi          App: devices, actions, event tap, pointer hold, SwiftUI panel
-Tests/MediCoreTests   Engine tests on synthetic frames, both trackpad sizes
+Tests/MediCoreTests   Engine tests on synthetic frames, for both trackpad sizes
 scripts/              build-app.sh, make-signing-cert.sh, make-icon.swift
 ```
 
-How it works:
-- Touches come from `MultitouchSupport` per device, converted to millimetres, so edge widths match on trackpads of different sizes.
+- Touches come from `MultitouchSupport` per device and are converted to millimetres, so edge widths match on trackpads of different sizes.
 - Devices are re-enumerated on IOKit hot-plug (`AppleMultitouchDevice`) and after wake.
 - Volume and built-in brightness are posted as system-defined media key events. External monitors: Apple displays through DisplayServices, others through DDC/CI (`IOAVService` I²C, Apple silicon), with Medi's own HUD.
-- Keyboard light goes through CoreBrightness `KeyboardBrightnessClient`.
+- The keyboard backlight goes through CoreBrightness `KeyboardBrightnessClient`.
 - Haptics use `MTActuator` on the touched device.
+
+> **Private APIs.** Medi relies on undocumented macOS frameworks (MultitouchSupport, DisplayServices, CoreBrightness, login). They are loaded at runtime, so a macOS update can break a feature without warning. For the same reason Medi can't be distributed through the App Store.
 
 ## Logs
 
@@ -61,11 +77,13 @@ make logs
 
 You should see one `Device …` line per trackpad on launch, and `Slide …` / `Skip …` lines while you use the edges.
 
-## Manual checklist (do it on both trackpads)
+## Manual test checklist
+
+Run it on both the built-in trackpad and a Magic Trackpad.
 
 - [ ] Right edge up/down: volume display, 16 steps. With ⇧⌥ held: quarter steps.
-- [ ] Left edge: brightness display; with the pointer on the external monitor, its brightness changes instead.
-- [ ] Top edge sideways: keyboard light HUD top-right.
+- [ ] Left edge: brightness display; with the pointer on an external monitor, its brightness changes instead.
+- [ ] Top edge sideways: keyboard backlight HUD in the top-right corner.
 - [ ] Bottom edge swipe: track skips in Music/Spotify.
 - [ ] Double-tap top-left: Mission Control. Double-tap top-right: mute.
 - [ ] A haptic tick per step, on the trackpad being touched.
@@ -73,3 +91,11 @@ You should see one `Device …` line per trackpad on launch, and `Slide …` / `
 - [ ] Normal clicks, scrolling and taps near the edges still work.
 - [ ] Turn the Magic Trackpad off and on: it reappears in Settings › Trackpads and works.
 - [ ] Sleep and wake the Mac: gestures still work.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `make test` before opening a pull request, and go through the manual checklist for changes to input handling.
+
+## License
+
+Public domain — [The Unlicense](LICENSE). Use it however you like, no attribution needed.

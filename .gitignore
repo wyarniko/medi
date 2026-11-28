@@ -1,7 +1,22 @@
+# Swift Package Manager / Xcode
 .build/
 build/
 .swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Signing material — never commit
 *.p12
 *.pem
+*.cer
+*.key
+
+# Editors and OS
 .DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Local agent settings
 .claude/
