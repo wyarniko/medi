@@ -53,6 +53,18 @@ Pick *Seek* for the bottom edge in the panel. Medi sets the player's position di
 
 ## Install
 
+### With Homebrew
+
+```bash
+brew tap wyarniko/medi
+brew trust --cask wyarniko/medi/medi
+brew install --cask medi
+```
+
+Homebrew only loads casks from taps outside its own once you trust them, hence the middle line. Update later with `brew upgrade --cask medi`. Then do steps 3 and 4 below.
+
+### By hand
+
 1. Download **[Medi.zip](https://github.com/wyarniko/medi/releases/latest/download/Medi.zip)** from the [latest release](https://github.com/wyarniko/medi/releases/latest).
 2. Unzip it and move `Medi.app` to Applications.
 3. Open Medi. It isn't notarized, so macOS says it can't verify the developer: click **Done**, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Medi.
@@ -140,7 +152,7 @@ Run it on both the built-in trackpad and a Magic Trackpad.
 
 Issues and pull requests are welcome. Please run `make test` before opening a pull request, and go through the manual checklist for changes to input handling.
 
-Releases are built by CI: pushing a tag such as `v1.2.3` runs the tests, builds a universal `Medi.app` and publishes it on the Releases page.
+Releases are built by CI: pushing a tag such as `v1.2.3` runs the tests, builds a universal `Medi.app` and publishes it on the Releases page. The [Homebrew tap](https://github.com/wyarniko/homebrew-medi) picks up a new release within six hours, or at once if you run its *Update cask* workflow.
 
 ## License
 
