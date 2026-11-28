@@ -3,6 +3,12 @@
 A macOS menu bar app that turns the edges of your trackpad into controls.
 It works on the built-in trackpad and on Magic Trackpads, including ones connected later.
 
+<p align="center">
+  <img src="docs/images/panel.png" width="320" alt="Medi menu bar panel: trackpad diagram with volume and brightness levels, corner actions, edge toggles and feel settings">
+  &nbsp;
+  <img src="docs/images/settings.png" width="320" alt="Medi settings: swap sides, active area, required key, pointer hold, precise sliding, appearance, open at login and connected trackpads">
+</p>
+
 | Where | Gesture | Does |
 |---|---|---|
 | Right edge | slide up / down | Volume, with the native macOS display |
