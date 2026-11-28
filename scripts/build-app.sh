@@ -4,6 +4,10 @@
 #   scripts/build-app.sh            build into build/Medi.app
 #   scripts/build-app.sh --install  also copy to ~/Applications and (re)launch
 #
+# Environment:
+#   UNIVERSAL=1     build for both Apple silicon and Intel (used for releases)
+#   VERSION=1.2.3   stamp this version into Info.plist (used for releases)
+#
 # `swift` on PATH may be another tool (python-swiftclient), so always go through xcrun.
 set -euo pipefail
 
@@ -13,15 +17,24 @@ APP="$ROOT/build/Medi.app"
 IDENTITY="Medi Local Signing"
 BUNDLE_ID="com.yarniko.medi"
 
-echo "==> Building (release)"
-xcrun swift build -c release
-BIN_DIR="$(xcrun swift build -c release --show-bin-path)"
+BUILD_ARGS=(-c release)
+if [[ "${UNIVERSAL:-}" == "1" ]]; then
+    BUILD_ARGS+=(--arch arm64 --arch x86_64)
+fi
+
+echo "==> Building (${BUILD_ARGS[*]})"
+xcrun swift build "${BUILD_ARGS[@]}"
+BIN_DIR="$(xcrun swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 
 echo "==> Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Medi" "$APP/Contents/MacOS/Medi"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+if [[ -n "${VERSION:-}" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
+fi
 if [[ -f "$ROOT/Resources/AppIcon.icns" ]]; then
     cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 fi

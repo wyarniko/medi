@@ -25,13 +25,22 @@ Other features:
 
 ## Requirements
 
-- macOS 13 Ventura or later.
-- Xcode or the Xcode Command Line Tools (Swift 5.9+).
+- macOS 13 Ventura or later, Apple silicon or Intel.
 - DDC/CI brightness for third-party monitors needs an Apple silicon Mac.
 
-## Build and install
+## Install
 
-There are no prebuilt releases yet, so build from source:
+1. Download **[Medi.zip](https://github.com/wyarniko/medi/releases/latest/download/Medi.zip)** from the [latest release](https://github.com/wyarniko/medi/releases/latest).
+2. Unzip it and move `Medi.app` to Applications.
+3. Open Medi. It isn't notarized, so macOS says it can't verify the developer: click **Done**, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Medi.
+4. Allow Medi in **System Settings › Privacy & Security › Accessibility**.
+   macOS only lets apps post volume and brightness keys, and hold the pointer, with this permission.
+
+After an update, macOS may ask for the Accessibility permission again: remove the old Medi entry from the list and enable the new one.
+
+## Build from source
+
+Needs Xcode or the Xcode Command Line Tools (Swift 5.9+).
 
 ```bash
 git clone https://github.com/wyarniko/medi.git
@@ -44,7 +53,6 @@ make               # build, sign, copy to ~/Applications and launch
 `make help` lists the other tasks. The scripts call `xcrun swift`, so they use the Xcode toolchain even if another `swift` is on your `PATH`.
 
 On first launch, allow Medi in **System Settings › Privacy & Security › Accessibility**.
-macOS only lets apps post volume and brightness keys, and hold the pointer, with this permission.
 If the permission gets stuck after a rebuild, run `make permissions` and enable Medi again.
 
 ### Why the signing certificate
@@ -101,6 +109,8 @@ Run it on both the built-in trackpad and a Magic Trackpad.
 ## Contributing
 
 Issues and pull requests are welcome. Please run `make test` before opening a pull request, and go through the manual checklist for changes to input handling.
+
+Releases are built by CI: pushing a tag such as `v1.2.3` runs the tests, builds a universal `Medi.app` and publishes it on the Releases page.
 
 ## License
 
