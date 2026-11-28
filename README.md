@@ -1,5 +1,11 @@
 # Medi
 
+[![CI](https://github.com/wyarniko/medi/actions/workflows/ci.yml/badge.svg)](https://github.com/wyarniko/medi/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/wyarniko/medi)](https://github.com/wyarniko/medi/releases/latest)
+[![License: Unlicense](https://img.shields.io/badge/license-Unlicense-blue)](LICENSE)
+
+**[⬇ Download the latest release](https://github.com/wyarniko/medi/releases/latest)** · [All releases](https://github.com/wyarniko/medi/releases)
+
 A macOS menu bar app that turns the edges of your trackpad into controls.
 It works on the built-in trackpad and on Magic Trackpads, including ones connected later.
 
