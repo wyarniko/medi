@@ -105,7 +105,7 @@ docs/                 CONTEXT.md: the domain vocabulary
 - `EdgeGestureEngine` turns frames into gesture events; `GestureDispatcher` turns those into a plan of effects (pointer hold, click suppression, haptics, control steps, scrubs). Both are pure. `GestureController` only performs the plan: urgent effects on the multitouch thread, the rest on main.
 - Each edge control (Volume, Brightness, Key Light) is one `LevelControl` adapter: begin, step, end, read. Volume and built-in brightness post media key events. External monitors: Apple displays through DisplayServices, others through DDC/CI (`IOAVService` I²C, Apple silicon) with Medi's own HUD; the stepping, batching and retry rules live in `ExternalBrightness`.
 - The keyboard backlight goes through CoreBrightness `KeyboardBrightnessClient`, falling back to the illumination keys.
-- Seek mode: `ScrubAcceleration` and `ScrubTimeline` turn finger travel into a playback position; `Scrubber` sets it in the frontmost player over Apple events, or presses ← → where it can't.
+- Seek mode: `ScrubAcceleration` and `ScrubTimeline` turn finger travel into a playback position; `Scrubber` sets it over Apple events in the app in front (the one before Medi while its panel is open), or else in Spotify or Music playing in the background, and presses ← → where it can't set it.
 - Haptics use `MTActuator` on the touched device.
 - Settings are one `Settings` value stored as JSON; the first release's per-key defaults are migrated on launch.
 
