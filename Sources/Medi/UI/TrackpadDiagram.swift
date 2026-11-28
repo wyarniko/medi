@@ -7,8 +7,8 @@ struct TrackpadDiagram: View {
     @ObservedObject var state: AppState
     @ObservedObject var settings: SettingsStore
 
-    private var leftControl: EdgeControl { settings.swapSides ? .volume : .brightness }
-    private var rightControl: EdgeControl { settings.swapSides ? .brightness : .volume }
+    private var leftControl: EdgeControl { settings.values.swapSides ? .volume : .brightness }
+    private var rightControl: EdgeControl { settings.values.swapSides ? .brightness : .volume }
 
     var body: some View {
         ZStack {
@@ -28,25 +28,25 @@ struct TrackpadDiagram: View {
             .padding(.vertical, 34)
 
             VStack {
-                HorizontalMeter(level: state.levels.keyLight, enabled: settings.keyLightEnabled,
+                HorizontalMeter(level: state.levels.keyLight, enabled: settings.values.keyLightEnabled,
                                 active: state.activeControl == .keyLight)
                     .frame(width: 118)
                     .padding(.top, 11)
                 Spacer()
-                MediaStrip(mode: settings.bottomMode, enabled: settings.mediaStripEnabled,
-                           playPause: settings.bottomDoubleTap, active: state.activeControl == .seek)
+                MediaStrip(mode: settings.values.bottomMode, enabled: settings.values.mediaStripEnabled,
+                           playPause: settings.values.bottomDoubleTap, active: state.activeControl == .seek)
                     .padding(.bottom, 11)
             }
 
             ForEach(Corner.allCases, id: \.self) { corner in
-                CornerBadge(action: settings.action(for: corner), appPath: settings.cornerApps[corner])
+                CornerBadge(action: settings.values.action(for: corner), appPath: settings.values.cornerApps[corner])
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment(for: corner))
                     .padding(8)
             }
 
             centerLabel
         }
-        .opacity(settings.enabled ? 1 : 0.55)
+        .opacity(settings.values.enabled ? 1 : 0.55)
         .animation(.easeOut(duration: 0.15), value: state.activeControl)
     }
 
@@ -70,7 +70,7 @@ struct TrackpadDiagram: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-        } else if !settings.enabled {
+        } else if !settings.values.enabled {
             Text("Paused")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -110,10 +110,10 @@ struct TrackpadDiagram: View {
 
     private func isEnabled(_ control: EdgeControl) -> Bool {
         switch control {
-        case .volume: return settings.volumeEnabled
-        case .brightness: return settings.brightnessEnabled
-        case .keyLight: return settings.keyLightEnabled
-        case .seek: return settings.mediaStripEnabled && settings.bottomMode == .seek
+        case .volume: return settings.values.volumeEnabled
+        case .brightness: return settings.values.brightnessEnabled
+        case .keyLight: return settings.values.keyLightEnabled
+        case .seek: return settings.values.mediaStripEnabled && settings.values.bottomMode == .seek
         }
     }
 }

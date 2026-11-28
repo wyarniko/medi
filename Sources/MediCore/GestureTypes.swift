@@ -116,3 +116,43 @@ public enum GestureEvent: Equatable, Sendable {
     case cornerDoubleTap(Corner)
     case bottomDoubleTap
 }
+
+/// What a double-tap on a corner does. Behaviour lives in the app; this is the vocabulary.
+public enum CornerAction: String, CaseIterable, Codable, Identifiable, Sendable {
+    case none
+    case mute
+    case playPause
+    case nextTrack
+    case previousTrack
+    case missionControl
+    case appWindows
+    case showDesktop
+    case lockScreen
+    case screenshot
+    case spotlight
+    case displaySleep
+    case openApp
+
+    public var id: String { rawValue }
+}
+
+extension Corner {
+    public var defaultAction: CornerAction {
+        switch self {
+        case .topLeft: return .missionControl
+        case .topRight: return .mute
+        // Bottom corners are where people physically click, so they start empty.
+        case .bottomLeft, .bottomRight: return .none
+        }
+    }
+
+    public static var defaultActions: [Corner: CornerAction] {
+        Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.defaultAction) })
+    }
+}
+
+public enum HapticLevel: String, CaseIterable, Codable, Identifiable, Sendable {
+    case off, light, medium, strong
+
+    public var id: String { rawValue }
+}

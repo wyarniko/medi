@@ -3,35 +3,27 @@ import CMultitouch
 import IOKit
 import MediCore
 
-struct TrackpadInfo: Identifiable, Equatable, Hashable {
-    let id: UInt64
-    let name: String
-    let isBuiltIn: Bool
-    let widthMM: Double
-    let heightMM: Double
-    let familyID: Int32
-
-    var sizeDescription: String {
-        String(format: "%.0f × %.0f mm", widthMM, heightMM)
-    }
+protocol TrackpadRosterDelegate: AnyObject {
+    /// Multitouch thread: one trackpad recognised gestures in its latest frame.
+    func roster(_ roster: TrackpadRoster, didRecognize events: [GestureEvent], on trackpad: TrackpadInfo)
+    /// Multitouch thread, after every frame of every trackpad.
+    func rosterDidProcessFrame(_ roster: TrackpadRoster)
+    /// Multitouch thread, while a finger is on a trackpad.
+    func rosterModifiers(_ roster: TrackpadRoster) -> ModifierState
+    /// Main thread, before the trackpads restart.
+    func rosterWillRebuild(_ roster: TrackpadRoster)
+    /// Main thread.
+    func roster(_ roster: TrackpadRoster, didChange trackpads: [TrackpadInfo])
 }
 
-/// Owns every multitouch device (built-in trackpad and Magic Trackpads), feeds their
-/// frames into one gesture engine per device, and rebuilds the device list on hot-plug
-/// and wake.
-final class TouchDeviceManager {
-    static let shared = TouchDeviceManager()
+/// The adapter over MultitouchSupport and IOKit: owns every trackpad (built-in and Magic
+/// Trackpads), feeds each one's frames into its own gesture engine, and rebuilds the list on
+/// hot-plug and wake. Deciding what is a trackpad and which touches count is MediCore's.
+final class TrackpadRoster {
+    /// MultitouchSupport delivers frames to one C function, hence one roster per process.
+    static let shared = TrackpadRoster()
 
-    /// Called on a multitouch thread for every batch of gesture events.
-    var eventHandler: ((TrackpadInfo, [GestureEvent]) -> Void)?
-    /// Called on a multitouch thread after every frame.
-    var frameObserver: (() -> Void)?
-    /// Called on a multitouch thread when a touch is present, to read modifier keys.
-    var modifierProvider: () -> ModifierState = { ModifierState() }
-    /// Main thread.
-    var onDevicesChanged: (([TrackpadInfo]) -> Void)?
-    /// Main thread, before new devices start.
-    var onRebuild: (() -> Void)?
+    weak var delegate: TrackpadRosterDelegate?
 
     private(set) var isLoaded = false
 
@@ -90,11 +82,11 @@ final class TouchDeviceManager {
     }
 
     func updateConfig(_ newConfig: GestureConfig) {
-        lock.locked { config = newConfig }
+        lock.withLock { config = newConfig }
     }
 
-    var currentDevices: [TrackpadInfo] {
-        lock.locked { devices.values.map(\.info) }.sorted(by: Self.order)
+    var trackpads: [TrackpadInfo] {
+        TrackpadInfo.sorted(lock.withLock { devices.values.map(\.info) })
     }
 
     func scheduleRebuild(after delay: TimeInterval) {
@@ -107,7 +99,7 @@ final class TouchDeviceManager {
     func rebuild() {
         guard isLoaded else { return }
 
-        let old: [Device] = lock.locked {
+        let old: [Device] = lock.withLock {
             let values = Array(devices.values)
             devices.removeAll()
             return values
@@ -119,95 +111,73 @@ final class TouchDeviceManager {
                 for device in old { CMTDeviceRelease(device.ref) }
             }
         }
-        onRebuild?()
+        delegate?.rosterWillRebuild(self)
 
         var refs = [CMTDeviceRef?](repeating: nil, count: 16)
         let count = Int(CMTCopyDevices(&refs, Int32(refs.count)))
         var fresh: [UnsafeMutableRawPointer: Device] = [:]
         for index in 0..<count {
             guard let ref = refs[index] else { continue }
-            guard let info = Self.describe(ref) else {
+            let raw = Self.describe(ref)
+            guard let info = TrackpadInfo(identifying: raw) else {
+                Log.devices.info("Skipping multitouch device family \(raw.familyID) \(raw.productName ?? "?", privacy: .public)")
                 CMTDeviceRelease(ref)
                 continue
             }
             fresh[ref] = Device(ref: ref, info: info)
         }
 
-        lock.locked { devices = fresh }
+        lock.withLock { devices = fresh }
         for device in fresh.values {
             let started = CMTDeviceRegisterAndStart(device.ref)
             Log.devices.info("Device \(device.info.name, privacy: .public) [\(device.info.id)] family \(device.info.familyID) \(device.info.sizeDescription, privacy: .public) started=\(started)")
         }
 
-        let list = fresh.values.map(\.info).sorted(by: Self.order)
-        onDevicesChanged?(list)
+        delegate?.roster(self, didChange: TrackpadInfo.sorted(fresh.values.map(\.info)))
     }
 
     // MARK: - Frames (multitouch threads)
 
     fileprivate func handleFrame(ref: UnsafeMutableRawPointer, touches: UnsafePointer<CMTTouch>?, count: Int) {
-        let (device, config) = lock.locked { (devices[ref], self.config) }
+        let (device, config) = lock.withLock { (devices[ref], self.config) }
         guard let device else { return }
 
-        var points: [TouchPoint] = []
+        var raw: [RawTouch] = []
         if let touches, count > 0 {
-            points.reserveCapacity(count)
+            raw.reserveCapacity(count)
             for index in 0..<count {
                 let touch = touches[index]
-                // 3 = make touch, 4 = touching. Hover, break and linger states are not contact.
-                guard touch.state == 3 || touch.state == 4 else { continue }
-                let x = Double(touch.normalized.position.x) * device.info.widthMM
-                let y = Double(touch.normalized.position.y) * device.info.heightMM
-                points.append(TouchPoint(id: touch.identifier, x: x, y: y))
+                raw.append(RawTouch(id: touch.identifier, state: touch.state,
+                                    x: Double(touch.normalized.position.x), y: Double(touch.normalized.position.y)))
             }
         }
+        let points = TouchPoint.contacts(in: raw, on: device.info)
 
         if points.isEmpty, device.engine.isIdle {
-            frameObserver?()
+            delegate?.rosterDidProcessFrame(self)
             return
         }
 
-        let modifiers = points.isEmpty ? ModifierState() : modifierProvider()
+        let modifiers = points.isEmpty ? ModifierState() : (delegate?.rosterModifiers(self) ?? ModifierState())
         let frame = TouchFrame(time: Clock.now, width: device.info.widthMM, height: device.info.heightMM,
                                touches: points, modifiers: modifiers)
         let events = device.engine.process(frame, config: config)
-        if !events.isEmpty { eventHandler?(device.info, events) }
-        frameObserver?()
+        if !events.isEmpty { delegate?.roster(self, didRecognize: events, on: device.info) }
+        delegate?.rosterDidProcessFrame(self)
     }
 
     // MARK: - Private
 
-    private static func order(_ a: TrackpadInfo, _ b: TrackpadInfo) -> Bool {
-        if a.isBuiltIn != b.isBuiltIn { return a.isBuiltIn }
-        return a.name < b.name
-    }
-
-    private static func describe(_ ref: UnsafeMutableRawPointer) -> TrackpadInfo? {
+    private static func describe(_ ref: UnsafeMutableRawPointer) -> RawMultitouchDevice {
         var width: Int32 = 0
         var height: Int32 = 0
-        guard CMTDeviceGetSurfaceSize(ref, &width, &height) else { return nil }
-        let family = CMTDeviceGetFamilyID(ref)
-        let builtIn = CMTDeviceIsBuiltIn(ref)
-        let product = productName(of: CMTDeviceGetService(ref))
-
-        // Magic Mouse is a multitouch device too, but not a trackpad.
-        let isMouse = family == 112 || family == 113 || (product?.localizedCaseInsensitiveContains("mouse") ?? false)
-        // Anything smaller than ~6 cm is not a trackpad (Touch Bar, mouse).
-        if isMouse || width < 6000 || height < 3000 {
-            Log.devices.info("Skipping multitouch device family \(family) \(product ?? "?", privacy: .public)")
-            return nil
+        if !CMTDeviceGetSurfaceSize(ref, &width, &height) {
+            width = 0
+            height = 0
         }
-
-        let name: String
-        if builtIn {
-            name = "Built-in Trackpad"
-        } else if let product, !product.isEmpty {
-            name = product
-        } else {
-            name = "Magic Trackpad"
-        }
-        return TrackpadInfo(id: CMTDeviceGetID(ref), name: name, isBuiltIn: builtIn,
-                            widthMM: Double(width) / 100, heightMM: Double(height) / 100, familyID: family)
+        return RawMultitouchDevice(id: CMTDeviceGetID(ref), surfaceWidth: width, surfaceHeight: height,
+                                   familyID: CMTDeviceGetFamilyID(ref), isBuiltIn: CMTDeviceIsBuiltIn(ref),
+                                   productName: productName(of: CMTDeviceGetService(ref)))
     }
 
     /// Walks up the IORegistry until it finds a non-empty "Product" name.
@@ -236,11 +206,11 @@ final class TouchDeviceManager {
 
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         let callback: IOServiceMatchingCallback = { refcon, iterator in
-            TouchDeviceManager.drain(iterator)
+            TrackpadRoster.drain(iterator)
             guard let refcon else { return }
-            let manager = Unmanaged<TouchDeviceManager>.fromOpaque(refcon).takeUnretainedValue()
+            let roster = Unmanaged<TrackpadRoster>.fromOpaque(refcon).takeUnretainedValue()
             Log.devices.info("Multitouch device added or removed")
-            manager.scheduleRebuild(after: 0.8)
+            roster.scheduleRebuild(after: 0.8)
         }
 
         IOServiceAddMatchingNotification(port, kIOFirstMatchNotification, IOServiceMatching("AppleMultitouchDevice"),
@@ -258,7 +228,7 @@ final class TouchDeviceManager {
     }
 
     private func checkHealth() {
-        let stopped = lock.locked { devices.values.contains { !CMTDeviceIsRunning($0.ref) } }
+        let stopped = lock.withLock { devices.values.contains { !CMTDeviceIsRunning($0.ref) } }
         if stopped {
             Log.devices.info("A device stopped running, rebuilding")
             rebuild()
@@ -268,5 +238,5 @@ final class TouchDeviceManager {
 
 /// C entry point for MultitouchSupport frames.
 private let mediFrameHandler: CMTFrameHandler = { ref, touches, count, _ in
-    TouchDeviceManager.shared.handleFrame(ref: ref, touches: touches, count: Int(count))
+    TrackpadRoster.shared.handleFrame(ref: ref, touches: touches, count: Int(count))
 }

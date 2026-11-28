@@ -1,23 +1,7 @@
 import AppKit
 import MediCore
 
-enum CornerAction: String, CaseIterable, Identifiable, Codable {
-    case none
-    case mute
-    case playPause
-    case nextTrack
-    case previousTrack
-    case missionControl
-    case appWindows
-    case showDesktop
-    case lockScreen
-    case screenshot
-    case spotlight
-    case displaySleep
-    case openApp
-
-    var id: String { rawValue }
-
+extension CornerAction {
     var title: String {
         switch self {
         case .none: return "Nothing"
@@ -105,15 +89,6 @@ extension Corner {
         case .topRight: return "Top right"
         case .bottomLeft: return "Bottom left"
         case .bottomRight: return "Bottom right"
-        }
-    }
-
-    var defaultAction: CornerAction {
-        switch self {
-        case .topLeft: return .missionControl
-        case .topRight: return .mute
-        // Bottom corners are where people physically click, so they start empty.
-        case .bottomLeft, .bottomRight: return .none
         }
     }
 }

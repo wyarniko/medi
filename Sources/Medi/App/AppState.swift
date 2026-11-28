@@ -2,8 +2,9 @@ import AppKit
 import Combine
 import MediCore
 
-/// App-wide state for the panel; wires settings, devices and the event tap together.
-/// Main thread only.
+/// App-wide state for the panel; wires settings, the trackpad roster, the gesture
+/// controller and the event tap together. Main thread only, except the roster callbacks
+/// that only forward to thread-safe modules.
 final class AppState: ObservableObject {
     static let shared = AppState()
 
@@ -17,6 +18,8 @@ final class AppState: ObservableObject {
     @Published private(set) var openAtLogin = LoginItem.isEnabled
     @Published var loginItemError: String?
 
+    private let controls = EdgeControls()
+    private lazy var gestures = GestureController(controls: controls)
     private var cancellables: Set<AnyCancellable> = []
     private var permissionTimer: Timer?
     private var levelTimer: Timer?
@@ -28,29 +31,9 @@ final class AppState: ObservableObject {
         guard !started else { return }
         started = true
 
-        let manager = TouchDeviceManager.shared
-        manager.modifierProvider = {
-            // Hardware state: unaffected by the event suppression PointerHold relies on.
-            let flags = CGEventSource.flagsState(.hidSystemState)
-            return ModifierState(fn: flags.contains(.maskSecondaryFn),
-                                 option: flags.contains(.maskAlternate),
-                                 shift: flags.contains(.maskShift),
-                                 typingRecently: EventTap.shared.typingRecently)
-        }
-        manager.eventHandler = { device, events in
-            GestureController.shared.handle(device: device, events: events)
-        }
-        manager.frameObserver = {
-            PointerHold.shared.tick()
-        }
-        manager.onRebuild = {
-            Haptics.shared.reset()
-            PointerHold.shared.releaseAll()
-        }
-        manager.onDevicesChanged = { [weak self] list in
-            self?.trackpads = list
-        }
-        GestureController.shared.onActivity = { [weak self] control in
+        let roster = TrackpadRoster.shared
+        roster.delegate = self
+        gestures.onActivity = { [weak self] control in
             self?.activeControl = control
             self?.refreshLevels()
         }
@@ -62,8 +45,8 @@ final class AppState: ObservableObject {
             .sink { [weak self] _ in self?.applySettings() }
             .store(in: &cancellables)
 
-        manager.start()
-        multitouchAvailable = manager.isLoaded
+        roster.start()
+        multitouchAvailable = roster.isLoaded
 
         if Permissions.isAccessibilityTrusted {
             EventTap.shared.start()
@@ -77,8 +60,8 @@ final class AppState: ObservableObject {
     }
 
     func applySettings() {
-        TouchDeviceManager.shared.updateConfig(settings.gestureConfig)
-        GestureController.shared.update(settings.controllerOptions)
+        TrackpadRoster.shared.updateConfig(settings.values.gestureConfig)
+        gestures.update(settings.values)
         applyAppearance()
     }
 
@@ -93,14 +76,14 @@ final class AppState: ObservableObject {
     }
 
     func refreshLevels() {
-        let newLevels = SystemLevels.read()
+        let newLevels = controls.readLevels()
         if newLevels != levels { levels = newLevels }
     }
 
     func panelDidAppear() {
         accessibilityTrusted = Permissions.isAccessibilityTrusted
         openAtLogin = LoginItem.isEnabled
-        trackpads = TouchDeviceManager.shared.currentDevices
+        trackpads = TrackpadRoster.shared.trackpads
         refreshLevels()
         levelTimer?.invalidate()
         levelTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
@@ -114,7 +97,7 @@ final class AppState: ObservableObject {
     }
 
     func rescanDevices() {
-        TouchDeviceManager.shared.rebuild()
+        TrackpadRoster.shared.rebuild()
     }
 
     private func checkPermissions() {
@@ -128,11 +111,39 @@ final class AppState: ObservableObject {
 
     private func applyAppearance() {
         let appearance: NSAppearance?
-        switch settings.appearance {
+        switch settings.values.appearance {
         case .system: appearance = nil
         case .light: appearance = NSAppearance(named: .aqua)
         case .dark: appearance = NSAppearance(named: .darkAqua)
         }
         if NSApp.appearance != appearance { NSApp.appearance = appearance }
+    }
+}
+
+extension AppState: TrackpadRosterDelegate {
+    func roster(_ roster: TrackpadRoster, didRecognize events: [GestureEvent], on trackpad: TrackpadInfo) {
+        gestures.handle(device: trackpad, events: events)
+    }
+
+    func rosterDidProcessFrame(_ roster: TrackpadRoster) {
+        PointerHold.shared.tick()
+    }
+
+    func rosterModifiers(_ roster: TrackpadRoster) -> ModifierState {
+        // Hardware state: unaffected by the event suppression PointerHold relies on.
+        let flags = CGEventSource.flagsState(.hidSystemState)
+        return ModifierState(fn: flags.contains(.maskSecondaryFn),
+                             option: flags.contains(.maskAlternate),
+                             shift: flags.contains(.maskShift),
+                             typingRecently: EventTap.shared.typingRecently)
+    }
+
+    func rosterWillRebuild(_ roster: TrackpadRoster) {
+        Haptics.shared.reset()
+        PointerHold.shared.releaseAll()
+    }
+
+    func roster(_ roster: TrackpadRoster, didChange trackpads: [TrackpadInfo]) {
+        self.trackpads = trackpads
     }
 }

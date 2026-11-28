@@ -65,15 +65,15 @@ struct PanelView: View {
                 Text(statusText).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Toggle("", isOn: $settings.enabled)
+            Toggle("", isOn: $settings.values.enabled)
                 .toggleStyle(.switch)
                 .labelsHidden()
-                .help(settings.enabled ? "Pause edge gestures" : "Resume edge gestures")
+                .help(settings.values.enabled ? "Pause edge gestures" : "Resume edge gestures")
         }
     }
 
     private var statusText: String {
-        if !settings.enabled { return "Paused" }
+        if !settings.values.enabled { return "Paused" }
         switch state.trackpads.count {
         case 0: return "No trackpad found"
         case 1: return "Listening on \(state.trackpads[0].name)"
@@ -123,33 +123,33 @@ private struct ControlsTab: View {
                 SectionTitle("Edges")
                 Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                     GridRow {
-                        FeatureTile(title: "Volume", symbol: "speaker.wave.2.fill", isOn: $settings.volumeEnabled)
-                        FeatureTile(title: "Brightness", symbol: "sun.max.fill", isOn: $settings.brightnessEnabled)
+                        FeatureTile(title: "Volume", symbol: "speaker.wave.2.fill", isOn: $settings.values.volumeEnabled)
+                        FeatureTile(title: "Brightness", symbol: "sun.max.fill", isOn: $settings.values.brightnessEnabled)
                     }
                     GridRow {
-                        FeatureTile(title: "Key Light", symbol: "light.max", isOn: $settings.keyLightEnabled)
-                        FeatureTile(title: settings.bottomMode.tileTitle, symbol: settings.bottomMode.symbol,
-                                    isOn: $settings.mediaStripEnabled)
+                        FeatureTile(title: "Key Light", symbol: "light.max", isOn: $settings.values.keyLightEnabled)
+                        FeatureTile(title: settings.values.bottomMode.tileTitle, symbol: settings.values.bottomMode.symbol,
+                                    isOn: $settings.values.mediaStripEnabled)
                     }
                 }
-                SettingRow(title: "Bottom edge", subtitle: settings.bottomMode.subtitle) {
-                    Picker("", selection: $settings.bottomMode) {
+                SettingRow(title: "Bottom edge", subtitle: settings.values.bottomMode.subtitle) {
+                    Picker("", selection: $settings.values.bottomMode) {
                         ForEach(BottomEdgeMode.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .frame(width: 150)
-                    .disabled(!settings.mediaStripEnabled)
+                    .disabled(!settings.values.mediaStripEnabled)
                 }
                 SettingRow(title: "Double-tap bottom to play/pause") {
-                    Toggle("", isOn: $settings.bottomDoubleTap).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                    Toggle("", isOn: $settings.values.bottomDoubleTap).toggleStyle(.switch).labelsHidden().controlSize(.small)
                 }
             }
 
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle("Feel")
                 SettingRow(title: "Haptics") {
-                    Picker("", selection: $settings.hapticLevel) {
+                    Picker("", selection: $settings.values.hapticLevel) {
                         ForEach(HapticLevel.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
@@ -161,15 +161,15 @@ private struct ControlsTab: View {
                 SettingRow(title: "Speed") {
                     HStack(spacing: 6) {
                         Image(systemName: "tortoise.fill").font(.caption).foregroundStyle(.secondary)
-                        Slider(value: $settings.sensitivity, in: 0...1)
+                        Slider(value: $settings.values.sensitivity, in: 0...1)
                         Image(systemName: "hare.fill").font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(width: 210)
                 }
                 SettingRow(title: "Edge width") {
                     HStack(spacing: 6) {
-                        Slider(value: $settings.edgeWidthMM, in: 3...12, step: 0.5)
-                        Text(String(format: "%.1f mm", settings.edgeWidthMM))
+                        Slider(value: $settings.values.edgeWidthMM, in: 3...12, step: 0.5)
+                        Text(String(format: "%.1f mm", settings.values.edgeWidthMM))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(width: 44, alignment: .trailing)
@@ -189,7 +189,7 @@ private struct CornerPicker: View {
     @State private var anchor = MenuAnchor()
 
     var body: some View {
-        let action = settings.action(for: corner)
+        let action = settings.values.action(for: corner)
         VStack(alignment: .leading, spacing: 4) {
             Text(corner.title)
                 .font(.caption)
@@ -232,7 +232,7 @@ private struct CornerPicker: View {
     }
 
     private func showMenu() {
-        let current = settings.action(for: corner)
+        let current = settings.values.action(for: corner)
         let menu = NSMenu()
         menu.autoenablesItems = false
         for action in CornerAction.allCases {
@@ -246,8 +246,8 @@ private struct CornerPicker: View {
     }
 
     private var currentTitle: String {
-        let action = settings.action(for: corner)
-        if action == .openApp, let path = settings.cornerApps[corner] {
+        let action = settings.values.action(for: corner)
+        if action == .openApp, let path = settings.values.cornerApps[corner] {
             return FileManager.default.displayName(atPath: path).replacingOccurrences(of: ".app", with: "")
         }
         return action.title
@@ -255,7 +255,7 @@ private struct CornerPicker: View {
 
     private func choose(_ action: CornerAction) {
         guard action == .openApp else {
-            settings.cornerActions[corner] = action
+            settings.values.cornerActions[corner] = action
             return
         }
         DispatchQueue.main.async {
@@ -268,8 +268,8 @@ private struct CornerPicker: View {
             panel.message = "Pick the app to open with a double-tap on the \(corner.title.lowercased()) corner."
             NSApp.activate(ignoringOtherApps: true)
             if panel.runModal() == .OK, let url = panel.url {
-                settings.cornerApps[corner] = url.path
-                settings.cornerActions[corner] = .openApp
+                settings.values.cornerApps[corner] = url.path
+                settings.values.cornerActions[corner] = .openApp
             }
         }
     }
@@ -331,10 +331,10 @@ private struct SettingsTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SettingRow(title: "Swap sides", subtitle: "Brightness on the right, volume on the left") {
-                switchToggle($settings.swapSides)
+                switchToggle($settings.values.swapSides)
             }
             SettingRow(title: "Active area", subtitle: "Part of a side edge, from the bottom") {
-                Picker("", selection: $settings.activeArea) {
+                Picker("", selection: $settings.values.activeArea) {
                     ForEach(ActiveArea.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -342,7 +342,7 @@ private struct SettingsTab: View {
                 .frame(width: 150)
             }
             SettingRow(title: "Require key", subtitle: "Slide only while it is held") {
-                Picker("", selection: $settings.requiredKey) {
+                Picker("", selection: $settings.values.requiredKey) {
                     ForEach(RequiredKey.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -350,16 +350,16 @@ private struct SettingsTab: View {
                 .frame(width: 150)
             }
             SettingRow(title: "Hold pointer", subtitle: "The cursor waits while you slide") {
-                switchToggle($settings.holdPointer)
+                switchToggle($settings.values.holdPointer)
             }
             SettingRow(title: "Precise sliding", subtitle: "Quarter steps, as if ⇧⌥ were held") {
-                switchToggle($settings.preciseSliding)
+                switchToggle($settings.values.preciseSliding)
             }
             SettingRow(title: "Ignore corner clicks", subtitle: "Tapping an active corner won't click") {
-                switchToggle($settings.ignoreCornerClicks)
+                switchToggle($settings.values.ignoreCornerClicks)
             }
             SettingRow(title: "Appearance") {
-                Picker("", selection: $settings.appearance) {
+                Picker("", selection: $settings.values.appearance) {
                     ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)

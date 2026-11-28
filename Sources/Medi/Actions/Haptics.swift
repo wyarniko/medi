@@ -1,11 +1,8 @@
 import AppKit
 import CMultitouch
+import MediCore
 
-enum HapticLevel: String, CaseIterable, Identifiable, Codable {
-    case off, light, medium, strong
-
-    var id: String { rawValue }
-
+extension HapticLevel {
     var title: String {
         switch self {
         case .off: return "Off"
