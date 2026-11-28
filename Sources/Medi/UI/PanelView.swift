@@ -107,7 +107,7 @@ private struct ControlsTab: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle("Corners", detail: "double-tap")
-                Grid(horizontalSpacing: 10, verticalSpacing: 8) {
+                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                     GridRow {
                         CornerPicker(corner: .topLeft, settings: settings)
                         CornerPicker(corner: .topRight, settings: settings)
@@ -128,8 +128,18 @@ private struct ControlsTab: View {
                     }
                     GridRow {
                         FeatureTile(title: "Key Light", symbol: "light.max", isOn: $settings.keyLightEnabled)
-                        FeatureTile(title: "Skip Tracks", symbol: "forward.fill", isOn: $settings.mediaStripEnabled)
+                        FeatureTile(title: settings.bottomMode.tileTitle, symbol: settings.bottomMode.symbol,
+                                    isOn: $settings.mediaStripEnabled)
                     }
+                }
+                SettingRow(title: "Bottom edge", subtitle: settings.bottomMode.subtitle) {
+                    Picker("", selection: $settings.bottomMode) {
+                        ForEach(BottomEdgeMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 150)
+                    .disabled(!settings.mediaStripEnabled)
                 }
                 SettingRow(title: "Double-tap bottom to play/pause") {
                     Toggle("", isOn: $settings.bottomDoubleTap).toggleStyle(.switch).labelsHidden().controlSize(.small)
@@ -144,7 +154,9 @@ private struct ControlsTab: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .frame(width: 210)
+                    // The four segments need a bit more than 210; trailing alignment keeps
+                    // the overflow on the left instead of spilling past the right margin.
+                    .frame(width: 210, alignment: .trailing)
                 }
                 SettingRow(title: "Speed") {
                     HStack(spacing: 6) {
@@ -169,29 +181,68 @@ private struct ControlsTab: View {
     }
 }
 
+/// A full-width tile that drops down the list of corner actions. SwiftUI's `Menu` sizes
+/// itself to its title and won't stretch, so the four pickers never lined up.
 private struct CornerPicker: View {
     let corner: Corner
     @ObservedObject var settings: SettingsStore
+    @State private var anchor = MenuAnchor()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        let action = settings.action(for: corner)
+        VStack(alignment: .leading, spacing: 4) {
             Text(corner.title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Menu {
-                ForEach(CornerAction.allCases) { action in
-                    if action.startsGroup { Divider() }
-                    Button {
-                        choose(action)
-                    } label: {
-                        Label(action.title, systemImage: action.symbol)
-                    }
+            Button(action: showMenu) {
+                HStack(spacing: 6) {
+                    Image(systemName: action.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 18)
+                    Text(currentTitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
                 }
-            } label: {
-                Label(currentTitle, systemImage: settings.action(for: corner).symbol)
+                .foregroundStyle(action == .none ? Color.secondary : Color.primary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Color.primary.opacity(0.05))
+                )
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity)
+            .buttonStyle(.plain)
+            .background(MenuAnchorView(anchor: anchor))
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("\(corner.title) corner, double-tap")
+            .accessibilityValue(currentTitle)
+            .accessibilityHint("Opens a list of actions")
+            .help("Double-tap the \(corner.title.lowercased()) corner: \(currentTitle)")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func showMenu() {
+        let current = settings.action(for: corner)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for action in CornerAction.allCases {
+            if action.startsGroup { menu.addItem(.separator()) }
+            let item = ClosureMenuItem(title: action.title) { choose(action) }
+            item.image = NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil)
+            item.state = action == current ? .on : .off
+            menu.addItem(item)
+        }
+        anchor.popUp(menu)
     }
 
     private var currentTitle: String {
@@ -222,6 +273,53 @@ private struct CornerPicker: View {
             }
         }
     }
+}
+
+/// Remembers the AppKit view behind a SwiftUI control so a menu can drop down from it.
+private final class MenuAnchor {
+    weak var view: NSView?
+
+    /// Synchronous: tracking ends and the chosen item fires before this returns, so the
+    /// caller's reference keeps the menu alive long enough. Storing it would form a cycle
+    /// (menu → item handler → view → anchor → menu).
+    func popUp(_ menu: NSMenu) {
+        guard let view, view.window != nil else {
+            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            return
+        }
+        menu.minimumWidth = view.bounds.width
+        let below = NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY + 4 : view.bounds.minY - 4)
+        menu.popUp(positioning: nil, at: below, in: view)
+    }
+}
+
+private struct MenuAnchorView: NSViewRepresentable {
+    let anchor: MenuAnchor
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        anchor.view = view
+    }
+}
+
+private final class ClosureMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(title: String, handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func fire() { handler() }
 }
 
 // MARK: - Settings

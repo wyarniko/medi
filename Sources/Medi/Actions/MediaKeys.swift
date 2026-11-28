@@ -75,13 +75,102 @@ enum EventPosting {
 }
 
 enum Keystroke {
+    /// Stamped on every key Medi posts, so the event tap can tell them from real typing.
+    static let marker: Int64 = 0x4D454449 // "MEDI"
+
+    static let leftArrow: CGKeyCode = 123
+    static let rightArrow: CGKeyCode = 124
+    /// What the hardware sends with an arrow key. Explicit, so a modifier the user
+    /// happens to hold doesn't turn a seek into a word jump or a selection.
+    static let arrowFlags: CGEventFlags = [.maskNumericPad, .maskSecondaryFn]
+
     static func post(_ keyCode: CGKeyCode, flags: CGEventFlags) {
         guard EventPosting.isAllowed else { return }
         let source = CGEventSource(stateID: .hidSystemState)
         for down in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: down)
             event?.flags = flags
+            event?.setIntegerValueField(.eventSourceUserData, value: marker)
             event?.post(tap: .cghidEventTap)
         }
+    }
+
+    static func isOwn(_ event: CGEvent) -> Bool {
+        event.getIntegerValueField(.eventSourceUserData) == marker
+    }
+}
+
+/// The app the user is watching in. While Medi's panel is open Medi itself is in front,
+/// so remember the app the user was in before, and hand the keyboard back to it when
+/// arrow keys are needed. Main thread only.
+enum PlayerApp {
+    private static var last: NSRunningApplication?
+    private static var observer: NSObjectProtocol?
+
+    /// The frontmost app, or the one before Medi when Medi's panel is in front.
+    static var current: NSRunningApplication? {
+        NSApp.isActive ? last : NSWorkspace.shared.frontmostApplication
+    }
+
+    static func startTracking() {
+        guard observer == nil else { return }
+        remember(NSWorkspace.shared.frontmostApplication)
+        observer = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { note in
+            remember(note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
+        }
+    }
+
+    private static var waiting: [() -> Void] = []
+    private static var resignObserver: NSObjectProtocol?
+    private static var handoff = 0
+
+    /// Runs `action` once the keyboard belongs to the player: now, or after Medi has
+    /// handed it back (activation is asynchronous). Dropped if that doesn't happen soon.
+    static func whenKeyboardFree(_ action: @escaping () -> Void) {
+        guard NSApp.isActive else {
+            if waiting.isEmpty { action() } else { waiting.append(action) }
+            return
+        }
+        waiting.append(action)
+        guard resignObserver == nil else { return }
+        handoff += 1
+        let current = handoff
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+        ) { _ in
+            // The newly active app takes the keyboard right after we resign.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { drain(current, run: true) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { drain(current, run: !NSApp.isActive) }
+        takeKeyboardBack()
+    }
+
+    private static func drain(_ which: Int, run: Bool) {
+        guard which == handoff, resignObserver != nil || !waiting.isEmpty else { return }
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        resignObserver = nil
+        let actions = waiting
+        waiting = []
+        if run { actions.forEach { $0() } }
+    }
+
+    /// Returns false while Medi still has the keyboard.
+    @discardableResult
+    static func takeKeyboardBack() -> Bool {
+        guard NSApp.isActive else { return true }
+        if let last, !last.isTerminated {
+            // Medi is active, so it may yield; the panel closes as Medi resigns.
+            last.activate(options: [])
+        } else {
+            NSApp.deactivate()
+        }
+        return false
+    }
+
+    private static func remember(_ app: NSRunningApplication?) {
+        guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        last = app
     }
 }

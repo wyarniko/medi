@@ -13,6 +13,8 @@ final class GestureController {
         var ignoreCornerClicks = true
         var cornerActions: [Corner: CornerAction] = [:]
         var cornerApps: [Corner: String] = [:]
+        /// Seek slides: playback seconds per millimetre for a slow finger.
+        var seekSecondsPerMM: Double = 1
     }
 
     /// Main thread: which edge is being slid (nil when done), for the panel.
@@ -61,18 +63,29 @@ final class GestureController {
             case .slideBegan(let control):
                 holdPointer(device: id, options: options)
                 Log.gestures.info("Slide \(control.rawValue, privacy: .public) on \(device.name, privacy: .public)")
+                // Right here, not on main: the moves that follow in this batch belong to it.
+                if control == .seek { Scrubber.shared.begin(secondsPerMM: options.seekSecondsPerMM) }
                 DispatchQueue.main.async {
                     if control == .keyLight { KeyboardBacklight.shared.beginSlide() }
                     if control == .brightness { DisplayBrightness.beginSlide() }
                     self.onActivity?(control)
                 }
 
+            case let .step(.seek, direction, _):
+                // Smooth scrubbing has no steps to feel; only the arrow-key fallback does.
+                if Scrubber.shared.usesKeys { Haptics.shared.tick(device: id, level: options.hapticLevel) }
+                Scrubber.shared.step(direction)
+
             case let .step(control, direction, fine):
                 Haptics.shared.tick(device: id, level: options.hapticLevel)
                 DispatchQueue.main.async { Self.performStep(control, direction: direction, fine: fine) }
 
+            case let .seekMoved(deltaMM, dt):
+                Scrubber.shared.move(deltaMM: deltaMM, dt: dt)
+
             case .slideEnded(let control):
                 PointerHold.shared.end(device: id)
+                if control == .seek { Scrubber.shared.end() }
                 DispatchQueue.main.async {
                     if control == .keyLight { KeyboardBacklight.shared.endSlide() }
                     if control == .brightness { DisplayBrightness.endSlide() }
@@ -130,6 +143,8 @@ final class GestureController {
                 // Fall back to the classic backlight keys (Intel MacBooks).
                 MediaKeys.press(direction > 0 ? .illuminationUp : .illuminationDown, fine: fine)
             }
+        case .seek:
+            break // Scrubber handles seek steps.
         }
     }
 }

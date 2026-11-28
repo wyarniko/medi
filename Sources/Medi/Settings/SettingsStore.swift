@@ -36,6 +36,38 @@ extension RequiredKey {
     }
 }
 
+extension BottomEdgeMode {
+    /// Segmented control label.
+    var title: String {
+        switch self {
+        case .skipTracks: return "Tracks"
+        case .seek: return "Seek"
+        }
+    }
+
+    /// Edge tile label.
+    var tileTitle: String {
+        switch self {
+        case .skipTracks: return "Skip Tracks"
+        case .seek: return "Seek"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .skipTracks: return "Swipe to skip a track"
+        case .seek: return "Slide to scrub video smoothly"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .skipTracks: return "forward.fill"
+        case .seek: return "arrow.left.and.right"
+        }
+    }
+}
+
 /// Persistent settings (UserDefaults). Main thread only.
 final class SettingsStore: ObservableObject {
     private let defaults: UserDefaults
@@ -46,6 +78,7 @@ final class SettingsStore: ObservableObject {
     @Published var brightnessEnabled: Bool { didSet { defaults.set(brightnessEnabled, forKey: "brightnessEnabled") } }
     @Published var keyLightEnabled: Bool { didSet { defaults.set(keyLightEnabled, forKey: "keyLightEnabled") } }
     @Published var mediaStripEnabled: Bool { didSet { defaults.set(mediaStripEnabled, forKey: "mediaStripEnabled") } }
+    @Published var bottomMode: BottomEdgeMode { didSet { defaults.set(bottomMode.rawValue, forKey: "bottomMode") } }
     @Published var bottomDoubleTap: Bool { didSet { defaults.set(bottomDoubleTap, forKey: "bottomDoubleTap") } }
 
     @Published var swapSides: Bool { didSet { defaults.set(swapSides, forKey: "swapSides") } }
@@ -85,6 +118,7 @@ final class SettingsStore: ObservableObject {
             "brightnessEnabled": true,
             "keyLightEnabled": true,
             "mediaStripEnabled": true,
+            "bottomMode": BottomEdgeMode.skipTracks.rawValue,
             "bottomDoubleTap": false,
             "swapSides": false,
             "activeArea": ActiveArea.all.rawValue,
@@ -107,6 +141,7 @@ final class SettingsStore: ObservableObject {
         brightnessEnabled = defaults.bool(forKey: "brightnessEnabled")
         keyLightEnabled = defaults.bool(forKey: "keyLightEnabled")
         mediaStripEnabled = defaults.bool(forKey: "mediaStripEnabled")
+        bottomMode = BottomEdgeMode(rawValue: defaults.string(forKey: "bottomMode") ?? "") ?? .skipTracks
         bottomDoubleTap = defaults.bool(forKey: "bottomDoubleTap")
         swapSides = defaults.bool(forKey: "swapSides")
         activeArea = ActiveArea(rawValue: defaults.string(forKey: "activeArea") ?? "") ?? .all
@@ -131,6 +166,9 @@ final class SettingsStore: ObservableObject {
 
     var stepDistanceMM: Double { 8 - 5 * min(1, max(0, sensitivity)) }
 
+    /// Follows Speed too: 1 s per mm at the default, before acceleration.
+    var seekSecondsPerMM: Double { 5 / stepDistanceMM }
+
     func action(for corner: Corner) -> CornerAction { cornerActions[corner] ?? CornerAction.none }
 
     func isCornerActive(_ corner: Corner) -> Bool {
@@ -148,6 +186,7 @@ final class SettingsStore: ObservableObject {
         config.brightnessEnabled = brightnessEnabled
         config.keyLightEnabled = keyLightEnabled
         config.mediaStripEnabled = mediaStripEnabled
+        config.bottomMode = bottomMode
         config.bottomDoubleTapEnabled = bottomDoubleTap
         config.activeCorners = Set(Corner.allCases.filter(isCornerActive))
         config.swapSides = swapSides
@@ -164,6 +203,7 @@ final class SettingsStore: ObservableObject {
                                   holdPointer: holdPointer,
                                   ignoreCornerClicks: ignoreCornerClicks,
                                   cornerActions: cornerActions,
-                                  cornerApps: cornerApps)
+                                  cornerApps: cornerApps,
+                                  seekSecondsPerMM: seekSecondsPerMM)
     }
 }

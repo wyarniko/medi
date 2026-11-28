@@ -55,6 +55,7 @@ final class AppState: ObservableObject {
             self?.refreshLevels()
         }
 
+        PlayerApp.startTracking()
         applySettings()
         settings.objectWillChange
             .receive(on: RunLoop.main)

@@ -6,8 +6,9 @@ public struct GestureConfig: Equatable, Sendable {
     public var volumeEnabled = true
     public var brightnessEnabled = true
     public var keyLightEnabled = true
-    /// Swipe along the bottom edge to skip tracks.
+    /// Slides along the bottom edge are recognised; `bottomMode` says what they do.
     public var mediaStripEnabled = true
+    public var bottomMode: BottomEdgeMode = .skipTracks
     /// Double-tap the bottom edge (outside the corners) to play or pause.
     public var bottomDoubleTapEnabled = false
     /// Corners that have an action assigned. Other corners behave like plain edge.
@@ -48,7 +49,8 @@ public struct GestureConfig: Equatable, Sendable {
         case .left: return swapSides ? .volume : .brightness
         case .right: return swapSides ? .brightness : .volume
         case .top: return .keyLight
-        case .bottom: return nil
+        // Skipping tracks is a swipe, not a stepped slide.
+        case .bottom: return bottomMode == .seek ? .seek : nil
         }
     }
 
@@ -57,6 +59,7 @@ public struct GestureConfig: Equatable, Sendable {
         case .volume: return volumeEnabled
         case .brightness: return brightnessEnabled
         case .keyLight: return keyLightEnabled
+        case .seek: return mediaStripEnabled && bottomMode == .seek
         }
     }
 }

@@ -33,7 +33,8 @@ struct TrackpadDiagram: View {
                     .frame(width: 118)
                     .padding(.top, 11)
                 Spacer()
-                MediaStrip(enabled: settings.mediaStripEnabled, playPause: settings.bottomDoubleTap)
+                MediaStrip(mode: settings.bottomMode, enabled: settings.mediaStripEnabled,
+                           playPause: settings.bottomDoubleTap, active: state.activeControl == .seek)
                     .padding(.bottom, 11)
             }
 
@@ -58,6 +59,16 @@ struct TrackpadDiagram: View {
                     .foregroundStyle(.secondary)
                 Text("\(Int((value * 100).rounded()))%")
                     .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
+            }
+        } else if let active = state.activeControl {
+            // No level to read back (seeking): just say what is happening.
+            VStack(spacing: 4) {
+                Image(systemName: active.symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                Text(active.title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         } else if !settings.enabled {
             Text("Paused")
@@ -88,6 +99,8 @@ struct TrackpadDiagram: View {
             return state.levels.brightness.map(Double.init)
         case .keyLight:
             return state.levels.keyLight.map(Double.init)
+        case .seek:
+            return nil
         }
     }
 
@@ -100,6 +113,7 @@ struct TrackpadDiagram: View {
         case .volume: return settings.volumeEnabled
         case .brightness: return settings.brightnessEnabled
         case .keyLight: return settings.keyLightEnabled
+        case .seek: return settings.mediaStripEnabled && settings.bottomMode == .seek
         }
     }
 }
@@ -110,6 +124,7 @@ extension EdgeControl {
         case .volume: return "Volume"
         case .brightness: return "Brightness"
         case .keyLight: return "Key Light"
+        case .seek: return "Seeking"
         }
     }
 
@@ -118,6 +133,7 @@ extension EdgeControl {
         case .volume: return "speaker.wave.2.fill"
         case .brightness: return "sun.max.fill"
         case .keyLight: return "light.max"
+        case .seek: return "arrow.left.and.right"
         }
     }
 }
@@ -183,22 +199,31 @@ private struct HorizontalMeter: View {
 }
 
 private struct MediaStrip: View {
+    let mode: BottomEdgeMode
     let enabled: Bool
     let playPause: Bool
+    let active: Bool
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "backward.fill")
-            if playPause {
+            Image(systemName: mode == .seek ? "gobackward" : "backward.fill")
+            switch (mode, playPause) {
+            case (_, true):
                 Image(systemName: "playpause.fill")
-            } else {
+            case (.seek, false):
+                // A scrubber track: this edge is a slider here.
+                Capsule()
+                    .fill(active ? Color.accentColor : Color.primary.opacity(0.3))
+                    .frame(width: 72, height: active ? 5 : 3)
+            case (.skipTracks, false):
                 Capsule().fill(Color.primary.opacity(0.2)).frame(width: 44, height: 3)
             }
-            Image(systemName: "forward.fill")
+            Image(systemName: mode == .seek ? "goforward" : "forward.fill")
         }
         .font(.system(size: 9, weight: .semibold))
-        .opacity(enabled ? 0.8 : 0.3)
-        .help("Swipe the bottom edge to skip tracks")
+        .foregroundStyle(active ? Color.accentColor : Color.primary)
+        .opacity(enabled ? (active ? 1 : 0.8) : 0.3)
+        .help(mode == .seek ? "Slide along the bottom edge to scrub the playing video" : "Swipe the bottom edge to skip tracks")
     }
 }
 

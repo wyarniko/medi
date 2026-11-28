@@ -1,6 +1,6 @@
 import Foundation
 
-/// Recognises edge slides, bottom swipes and corner double-taps for ONE trackpad.
+/// Recognises edge slides, bottom swipes (or seek slides) and corner double-taps for ONE trackpad.
 ///
 /// Feed it every multitouch frame of the device. It is not thread safe; frames of a
 /// single device arrive serially, so keep one engine per device.
@@ -20,6 +20,9 @@ public final class EdgeGestureEngine {
         var control: EdgeControl
         var vertical: Bool
         var anchor: Double
+        /// Where the finger was on the previous frame, for continuous (seek) slides.
+        var lastPosition: Double
+        var lastTime: Double
     }
 
     private struct Swipe {
@@ -208,13 +211,14 @@ public final class EdgeGestureEngine {
             let across = edge.slidesVertically ? dx : dy
             guard abs(along) >= config.activationMM, abs(along) >= config.dominanceRatio * abs(across) else { continue }
 
-            if edge == .bottom {
+            if edge == .bottom, config.bottomMode == .skipTracks {
                 phase = .swiping(Swipe(touchID: touch.id, startX: c.startX))
                 return [.candidateEnded(tapped: false), .swipeBegan]
             }
             guard let control = config.control(for: edge) else { continue }
+            let start = edge.slidesVertically ? c.startY : c.startX
             var slide = Slide(touchID: touch.id, control: control, vertical: edge.slidesVertically,
-                              anchor: edge.slidesVertically ? c.startY : c.startX)
+                              anchor: start, lastPosition: start, lastTime: c.startTime)
             var events: [GestureEvent] = [.candidateEnded(tapped: false), .slideBegan(control)]
             events += advance(&slide, touch: touch, frame: frame, config: config)
             phase = .sliding(slide)
@@ -237,10 +241,17 @@ public final class EdgeGestureEngine {
 
     private func advance(_ slide: inout Slide, touch: TouchPoint, frame: TouchFrame, config: GestureConfig) -> [GestureEvent] {
         let position = slide.vertical ? touch.y : touch.x
-        let fine = config.preciseSliding || (frame.modifiers.shift && frame.modifiers.option)
+        let fine = slide.control.hasFineSteps && (config.preciseSliding || (frame.modifiers.shift && frame.modifiers.option))
         let stepLength = max(0.5, fine ? config.stepDistanceMM / max(config.fineDivisor, 1) : config.stepDistanceMM)
 
         var events: [GestureEvent] = []
+        if slide.control == .seek, position != slide.lastPosition {
+            // `dt` spans any frames the finger rested, so the speed it implies is honest.
+            events.append(.seekMoved(deltaMM: position - slide.lastPosition, dt: frame.time - slide.lastTime))
+            slide.lastPosition = position
+            slide.lastTime = frame.time
+        }
+
         var delta = position - slide.anchor
         let maxStepsPerFrame = 16
         while delta >= stepLength, events.count < maxStepsPerFrame {

@@ -13,6 +13,19 @@ public enum Corner: String, CaseIterable, Codable, Sendable {
 
 public enum EdgeControl: String, CaseIterable, Sendable {
     case volume, brightness, keyLight
+    /// Bottom edge as a scrubber: each step seeks the frontmost player back or forward.
+    case seek
+
+    /// Whether ⇧⌥ / Precise sliding makes the steps finer. Seeking has no quarter steps.
+    public var hasFineSteps: Bool { self != .seek }
+}
+
+/// What a slide along the bottom edge does.
+public enum BottomEdgeMode: String, CaseIterable, Codable, Sendable {
+    /// One swipe skips one track.
+    case skipTracks
+    /// A continuous slide scrubs the playing video or audio.
+    case seek
 }
 
 public enum TapZone: Equatable, Sendable {
@@ -92,6 +105,10 @@ public enum GestureEvent: Equatable, Sendable {
     case candidateEnded(tapped: Bool)
     case slideBegan(EdgeControl)
     case step(EdgeControl, direction: Int, fine: Bool)
+    /// Seek slides only: the finger moved `deltaMM` along the bottom edge (positive is
+    /// right), `dt` seconds after it last moved. Sent every frame it moves, on top of the
+    /// coarse steps.
+    case seekMoved(deltaMM: Double, dt: Double)
     case slideEnded(EdgeControl)
     case swipeBegan
     case skipTrack(forward: Bool)

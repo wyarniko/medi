@@ -24,14 +24,27 @@ It works on the built-in trackpad and on Magic Trackpads, including ones connect
 | Right edge | slide up / down | Volume, with the native macOS display |
 | Left edge | slide up / down | Brightness of the display under the pointer (built-in, Apple display, or any DDC/CI monitor) |
 | Top edge | slide sideways | Keyboard backlight (own HUD) |
-| Bottom edge | swipe left / right | Previous / next track |
-| Corners | double-tap | Assignable: Mission Control, Mute, Lock Screen, Open App… |
+| Bottom edge | slide left / right | **Seek mode:** scrub the playing video or song smoothly; a slow finger moves by seconds, a quick flick by minutes |
+| Bottom edge | swipe left / right | **Tracks mode:** previous / next track |
+| Bottom edge | double-tap | Play / pause (optional) |
+| Corners | double-tap | Assignable: Mission Control, Mute, Lock Screen, Screenshot, Open App… |
 
 Other features:
 - A haptic tick per step, on the trackpad you touch.
 - Hold ⇧⌥ while sliding (or turn on *Precise sliding*) for quarter steps.
 - The pointer stays put while you slide.
 - Active area, Swap sides, Require fn/⌥, light/dark appearance, Open at login.
+
+## Seek mode
+
+Pick *Seek* for the bottom edge in the panel. Medi sets the player's position directly over Apple events, so scrubbing is continuous instead of the 5–10 s jumps players bind to ← →.
+
+- **Chrome, Arc, Brave, Edge, Vivaldi, Yandex:** turn on *View › Developer › Allow JavaScript from Apple Events* once.
+- **Safari:** turn on *Develop › Allow JavaScript from Apple Events* (show the Develop menu in Settings › Advanced first).
+- **QuickTime Player, VLC, Music, Spotify:** nothing to set up.
+- The first scrub in each app asks you to let Medi control it (Privacy & Security › Automation).
+- Anything else (Firefox, Zen, IINA, and Netflix, which breaks if anything else seeks it) gets ← → presses, one per step.
+- Spotify and Music in the background are scrubbed only while playing, and only once Medi is allowed to control them.
 
 ## Requirements
 
@@ -108,7 +121,9 @@ Run it on both the built-in trackpad and a Magic Trackpad.
 - [ ] Right edge up/down: volume display, 16 steps. With ⇧⌥ held: quarter steps.
 - [ ] Left edge: brightness display; with the pointer on an external monitor, its brightness changes instead.
 - [ ] Top edge sideways: keyboard backlight HUD in the top-right corner.
-- [ ] Bottom edge swipe: track skips in Music/Spotify.
+- [ ] Bottom edge swipe in Tracks mode: track skips in Music/Spotify.
+- [ ] Bottom edge in Seek mode: a YouTube video in Chrome, Arc and Safari scrubs smoothly, with a time HUD; slow = fine, quick = far.
+- [ ] Seek in QuickTime, Music and Spotify (background, while playing); Zen/Firefox/IINA fall back to ← → jumps.
 - [ ] Double-tap top-left: Mission Control. Double-tap top-right: mute.
 - [ ] A haptic tick per step, on the trackpad being touched.
 - [ ] The pointer does not move while sliding.

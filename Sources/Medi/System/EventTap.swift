@@ -98,7 +98,8 @@ final class EventTap {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
         case .keyDown:
-            lock.locked { lastKeyDown = Clock.now }
+            // Arrows Medi posts while seeking are not typing: they must not block the next slide.
+            if !Keystroke.isOwn(event) { lock.locked { lastKeyDown = Clock.now } }
         case .leftMouseDown:
             if ClickSuppressor.shared.shouldSwallowMouseDown() {
                 Log.gestures.debug("Swallowed corner tap-to-click")

@@ -179,6 +179,92 @@ final class EdgeGestureEngineTests: XCTestCase {
         XCTAssertTrue(rig.events.isEmpty)
     }
 
+    func testSeekModeScrubsInSteps() {
+        let rig = Rig()
+        rig.config.bottomMode = .seek
+        rig.drag(from: (50, 2), to: (70.5, 2), lift: false)
+        XCTAssertEqual(rig.engine.activeControl, .seek)
+        rig.frame([])
+        XCTAssertEqual(rig.steps(.seek), [1, 1, 1, 1])
+        XCTAssertEqual(rig.events.first, .candidateBegan(tapZone: nil))
+        XCTAssertTrue(rig.events.contains(.slideBegan(.seek)))
+        XCTAssertEqual(rig.events.last, .slideEnded(.seek))
+        XCTAssertFalse(rig.events.contains { if case .skipTrack = $0 { return true } else { return false } })
+        XCTAssertFalse(rig.events.contains(.swipeBegan))
+
+        let back = Rig()
+        back.config.bottomMode = .seek
+        back.drag(from: (110, 2), to: (89.5, 2))
+        XCTAssertEqual(back.steps(.seek), [-1, -1, -1, -1])
+    }
+
+    func testSeekReportsEveryMillimetreOfTravel() {
+        let rig = Rig()
+        rig.config.bottomMode = .seek
+        rig.drag(from: (60, 2), to: (90, 2), lift: false)
+        rig.drag(from: (90, 2), to: (75, 2))
+        let moves = rig.events.compactMap { event -> (Double, Double)? in
+            if case let .seekMoved(delta, dt) = event { return (delta, dt) }
+            return nil
+        }
+        // Nothing lost before the slide was recognised: net travel is exactly 30 - 15.
+        XCTAssertEqual(moves.map(\.0).reduce(0, +), 15, accuracy: 1e-9)
+        XCTAssertEqual(moves.map { abs($0.0) }.reduce(0, +), 45, accuracy: 1e-9)
+        XCTAssertTrue(moves.allSatisfy { $0.1 > 0 })
+    }
+
+    func testOnlySeekSlidesReportMoves() {
+        let rig = Rig()
+        rig.drag(from: (155, 30), to: (155, 60))
+        XCTAssertFalse(rig.events.contains { if case .seekMoved = $0 { return true } else { return false } })
+    }
+
+    func testSeekCanGoBothWaysInOneSlide() {
+        let rig = Rig()
+        rig.config.bottomMode = .seek
+        rig.drag(from: (60, 2), to: (80.5, 2), lift: false)
+        rig.drag(from: (80.5, 2), to: (60, 2))
+        XCTAssertEqual(rig.steps(.seek), [1, 1, 1, 1, -1, -1, -1, -1])
+    }
+
+    func testSeekHasNoFineSteps() {
+        let rig = Rig()
+        rig.config.bottomMode = .seek
+        rig.config.preciseSliding = true
+        rig.modifiers = ModifierState(option: true, shift: true)
+        rig.drag(from: (50, 2), to: (70.5, 2))
+        XCTAssertEqual(rig.steps(.seek), [1, 1, 1, 1])
+        XCTAssertFalse(rig.events.contains { if case .step(_, _, true) = $0 { return true } else { return false } })
+    }
+
+    func testSeekModeCanBeDisabled() {
+        let rig = Rig()
+        rig.config.bottomMode = .seek
+        rig.config.mediaStripEnabled = false
+        rig.drag(from: (50, 2), to: (110, 2))
+        XCTAssertTrue(rig.events.isEmpty)
+        XCTAssertFalse(rig.config.isEnabled(.seek))
+    }
+
+    func testSeekModeKeepsBottomDoubleTap() {
+        let rig = Rig()
+        rig.config.bottomMode = .seek
+        rig.config.bottomDoubleTapEnabled = true
+        rig.tap(at: (80, 2))
+        rig.tap(at: (80, 2))
+        XCTAssertTrue(rig.events.contains(.bottomDoubleTap))
+        XCTAssertTrue(rig.steps(.seek).isEmpty)
+    }
+
+    func testSeekSlideFromBottomCornerStillSeeks() {
+        let rig = Rig()
+        rig.config.bottomMode = .seek
+        rig.config.activeCorners = [.bottomRight]
+        rig.drag(from: (155, 3), to: (130, 3))
+        XCTAssertFalse(rig.steps(.seek).isEmpty)
+        XCTAssertTrue(rig.steps(.seek).allSatisfy { $0 == -1 })
+    }
+
     func testCornerDoubleTapFiresAction() {
         let rig = Rig()
         rig.tap(at: (3, 95))

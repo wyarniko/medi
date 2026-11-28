@@ -28,6 +28,8 @@
 	<string>13.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Medi moves the video or song you are watching when you slide along the bottom edge of the trackpad.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Public domain (The Unlicense).</string>
 </dict>
