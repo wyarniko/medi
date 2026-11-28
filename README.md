@@ -10,6 +10,10 @@ A macOS menu bar app that turns the edges of your trackpad into controls.
 It works on the built-in trackpad and on Magic Trackpads, including ones connected later.
 
 <p align="center">
+  <img src="docs/images/gestures.gif" width="640" alt="Animated illustration of Medi's gestures: sliding along the right edge changes volume, the left edge brightness, the top edge keyboard light, a swipe on the bottom edge skips a track, and a double-tap in a corner opens Mission Control">
+</p>
+
+<p align="center">
   <img src="docs/images/panel.png" width="320" alt="Medi menu bar panel: trackpad diagram with volume and brightness levels, corner actions, edge toggles and feel settings">
   &nbsp;
   <img src="docs/images/settings.png" width="320" alt="Medi settings: swap sides, active area, required key, pointer hold, precise sliding, appearance, open at login and connected trackpads">
@@ -78,7 +82,7 @@ Sources/CMultitouch   C shim: loads the private MultitouchSupport.framework via 
 Sources/MediCore      EdgeGestureEngine — pure gesture state machine (unit tested)
 Sources/Medi          App: devices, actions, event tap, pointer hold, SwiftUI panel
 Tests/MediCoreTests   Engine tests on synthetic frames, for both trackpad sizes
-scripts/              build-app.sh, make-signing-cert.sh, make-icon.swift
+scripts/              build-app.sh, make-signing-cert.sh, make-icon.swift, make-demo-gif.swift
 ```
 
 - Touches come from `MultitouchSupport` per device and are converted to millimetres, so edge widths match on trackpads of different sizes.
